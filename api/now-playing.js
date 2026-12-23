@@ -1,5 +1,6 @@
 export default async function handler(req, res) {
   const user = req.query.user || "dymkax";
+
   res.setHeader("Content-Type", "image/svg+xml; charset=utf-8");
   res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0");
   res.setHeader("Pragma", "no-cache");
@@ -9,9 +10,19 @@ export default async function handler(req, res) {
   let track = "Nic teraz nie leci";
   let status = "OFFLINE";
 
-  try {
+  const headers = {
+    "User-Agent": `lb-crt/1.0 (https://github.com/${encodeURIComponent(user)}/lb-crt)`,
+    "Accept": "application/json",
+  };
 
-    const nowRes = await fetch(`https://api.listenbrainz.org/1/user/${encodeURIComponent(user)}/playing-now`);
+  try {
+    const nowRes = await fetch(
+      `https://api.listenbrainz.org/1/user/${encodeURIComponent(user)}/playing-now`,
+      { headers }
+    );
+    if (!nowRes.ok) {
+      throw new Error(`HTTP ${nowRes.status}`);
+    }
     const nowData = await nowRes.json();
     const playing = nowData?.payload?.listens?.[0]?.track_metadata;
 
@@ -20,8 +31,13 @@ export default async function handler(req, res) {
       track = playing.track_name || "Nieznany utwór";
       status = "NOW PLAYING";
     } else {
-      // 2. Jeśli nic nie leci, pobierz ostatni scrobble
-      const lastRes = await fetch(`https://api.listenbrainz.org/1/user/${encodeURIComponent(user)}/listens?count=1`);
+      const lastRes = await fetch(
+        `https://api.listenbrainz.org/1/user/${encodeURIComponent(user)}/listens?count=1`,
+        { headers }
+      );
+      if (!lastRes.ok) {
+        throw new Error(`HTTP ${lastRes.status}`);
+      }
       const lastData = await lastRes.json();
       const last = lastData?.payload?.listens?.[0]?.track_metadata;
 
@@ -33,8 +49,9 @@ export default async function handler(req, res) {
     }
   } catch (e) {
     status = "ERROR";
-    track = "Nie udało się pobrać";
+    track = e?.message || "Nie udało się pobrać";
   }
+
   const esc = (str) =>
     String(str)
       .replace(/&/g, "&amp;")
